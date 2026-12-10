@@ -177,8 +177,9 @@ guitar-real/
 ├── game/                      # Godot project root (project.godot lives here)
 │   ├── data/iso9995_keys.json # canonical key table (see §2.1)
 │   ├── src/
-│   │   ├── core/              # pure logic, no nodes: clock, judgement, chart model, mapping checks
-│   │   ├── input/             # physical-key capture, rollover test, meta keys
+│   │   ├── app/               # autoloads with side effects (ProfileStore → "Profile")
+│   │   ├── core/              # pure logic, no nodes: key table, rollover, clock, judgement, chart model
+│   │   ├── input/             # KeyInputService (autoload "KeyInput"), KeyLegends
 │   │   ├── audio/             # song playback, stems, latency calibration
 │   │   ├── gameplay/          # highway, note rendering, scoring HUD
 │   │   ├── editor/            # sync-check mode (MVP), full chart editor (post-MVP)
@@ -268,19 +269,33 @@ is met (small spikes ahead of time are fine if they are labeled as spikes).
 - **Exit:** one command runs every test, CI is green, and the spike reports a working Python version.
 
 ### Phase 1: Keyboard input foundation (Windows)
-- [ ] Write `iso9995_keys.json`: 48 note keys plus meta keys, with ISO code, Godot `physical_keycode`,
-      Windows scancode, row, column, and x/y/width for drawing the staggered layout
-- [ ] Input service: reads `InputEventKey.physical_keycode` only, ignores echo/auto-repeat, and records press
-      **and** release with timestamps taken from the song clock
-- [ ] Layout-aware legends via `DisplayServer.keyboard_get_label_from_physical()`
-- [ ] Debug scene: an on-screen ISO keyboard that lights up pressed keys live
-- [ ] Rollover test screen: prompts chord shapes, detects dropped keys, saves the limit to the profile
-- [ ] Windows interference: block or neutralize the Win key during play, warn about Sticky/Filter Keys
-      shortcuts, pause on focus loss, and make sure IME doesn't capture keys
-- **Exit:** on QWERTY and on the user's own layout, each of the 48 keys reaches the correct ISO code, and
-  the legends display correctly.
+- [x] `game/data/iso9995_keys.json`: 48 note keys + 2 meta keys (Space, Esc) + 13 frame keys (drawn only), with
+      ISO id, Godot key name, Windows scancode, row/col, and rects in key units (ISO Enter = 2 rects).
+      Codes checked against Godot 4.8's `key_mapping_windows.cpp`. Loaded and validated by
+      `IsoKeyboard` (GDScript) and `mapper/key_table.py` (Python), and contract-tested on both sides
+- [x] Input service: autoload `KeyInput` (`KeyInputService`): reads `physical_keycode` only, ignores echo,
+      emits `KeyEvent`s for press **and** release with µs timestamps from an injectable `clock`
+      (Phase 2: song clock). Force-releases held keys on focus loss
+- [x] Layout-aware legends (`KeyLegends`), refreshed when the layout changes. Headless fallback = US legends
+- [x] Debug scene `scenes/debug/keyboard_debug.tscn`: live staggered keyboard, event log with ISO id, legend,
+      pitch offset and timestamp; shows the frame time, which is also the input timestamp resolution
+- [x] Rollover test `scenes/debug/rollover_test.tscn` (`RolloverSession`): 11 shapes of 2–6 keys, including
+      "3 corners of a rectangle" ghosting triggers; reports dropped keys; saves the limit to the `Profile`
+      autoload (`user://profile.json`)
+- [x] Windows interference: see `docs/windows-keyboard.md`. Decision: the Win key is **not** blocked (it
+      would need a native hook). Focus loss → synthetic releases + `focus_lost` (gameplay pauses on it).
+      No notes on modifiers, so Sticky/Filter Keys can't trigger
+- [ ] **Exit (needs the user, on Windows):** follow "Verifying on Windows" in `docs/windows-keyboard.md` on
+      QWERTY and on the user's own layout. Note: under WSLg/X11, Godot reports physical Comma as
+      keypad-period, so legends there are unreliable. Windows uses a different code path
 
 ### Phase 2: Timing core
+- [ ] **Input timestamp resolution.** Godot delivers input once per main-loop iteration, and `InputEvent`s carry
+      no OS timestamp, so a press is timestamped up to one frame late (16.7 ms at 60 Hz with vsync). That's
+      too coarse for ±25 ms windows. Measure on Windows, then pick one fix: (a) the Forward+/Mobile
+      renderer with `VSYNC_MAILBOX` (the loop runs faster than the display; not available in
+      `gl_compatibility`); (b) vsync off + `max_fps` 500+; (c) a GDExtension reading Win32 message times.
+      Target: < 2 ms quantization during play
 - [ ] Song clock based on the audio playback position (`get_playback_position()` +
       `AudioServer.get_time_since_last_mix()` − `AudioServer.get_output_latency()`), smoothed and monotonic
 - [ ] Account for MP3 encoder delay/padding (LAME/gapless header). Measure it, or decode to OGG/WAV on import
@@ -392,8 +407,11 @@ from the user.
 
 ## 7. Coding conventions
 - GDScript: static typing everywhere, `snake_case` files/functions, `PascalCase` classes (`class_name`),
-  one class per file. Signals for cross-node communication; only `SongClock`, `Settings` and `Profile`
-  as autoloads.
+  one class per file. Signals for cross-node communication. Autoloads are limited to `KeyInput`,
+  `Profile`, and later `SongClock` and `Settings`. An autoload's name differs from its `class_name`
+  (`KeyInput` → `KeyInputService`).
+- UI screens build their node tree in code (`_ready`), and `.tscn` files stay a root node + script.
+  That keeps them diffable and reviewable.
 - Time values: integers in **microseconds** inside `core/`; convert to seconds only at the rendering edge.
   Ticks for chart positions.
 - Gameplay logic never depends on frame time. The judgement engine works only with song-clock timestamps.
