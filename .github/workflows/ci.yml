@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  checks:
+    name: Lint + tests (headless)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Cache Godot
+        uses: actions/cache@v4
+        with:
+          path: .tools/godot
+          key: godot-${{ hashFiles('.godot-version') }}
+      - run: scripts/setup_godot.sh
+      # The 'ml' extra (torch/demucs) is not installed here: tests marked `ml` are skipped.
+      - run: cd tools && uv sync
+      - run: scripts/check.sh
+
+  windows-export:
+    name: Windows export
+    runs-on: windows-latest
+    needs: checks
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache Godot + export templates
+        uses: actions/cache@v4
+        with:
+          path: |
+            .tools/godot-win
+            ~/AppData/Roaming/Godot/export_templates
+          key: godot-win-${{ hashFiles('.godot-version') }}
+      - name: Install Godot + templates
+        run: |
+          V="$(tr -d '[:space:]' < .godot-version)"           # 4.8-stable
+          TPL_DIR="$APPDATA/Godot/export_templates/${V%-*}.${V#*-}"
+          BASE="https://github.com/godotengine/godot/releases/download/$V"
+          mkdir -p .tools/godot-win
+          if [ ! -f .tools/godot-win/godot.exe ]; then
+            curl -sSLf -o g.zip "$BASE/Godot_v${V}_win64.exe.zip"
+            unzip -oq g.zip -d .tools/godot-win
+            mv ".tools/godot-win/Godot_v${V}_win64_console.exe" .tools/godot-win/godot.exe
+          fi
+          if [ ! -d "$TPL_DIR" ]; then
+            curl -sSLf -o t.tpz "$BASE/Godot_v${V}_export_templates.tpz"
+            unzip -oq t.tpz -d tpl && mkdir -p "$TPL_DIR" && mv tpl/templates/* "$TPL_DIR/"
+          fi
+      - name: Export
+        run: |
+          mkdir -p game/build/windows
+          .tools/godot-win/godot.exe --headless --path game --import
+          .tools/godot-win/godot.exe --headless --path game --export-release "Windows Desktop" build/windows/guitar-real.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: guitar-real-windows
+          path: game/build/windows/
