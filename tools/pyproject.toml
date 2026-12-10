@@ -1,0 +1,55 @@
+[project]
+name = "guitar-real-tools"
+version = "0.1.0"
+description = "Import pipeline for guitar-real: tabs + audio -> .grchart"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "numpy>=1.26",
+    "soundfile>=0.12",      # bundles libsndfile with MP3 decode: no ffmpeg needed
+    "pyguitarpro>=0.9",
+]
+
+[project.optional-dependencies]
+# Heavy ML stack, only needed to separate stems / transcribe. Not installed in lint/test CI.
+ml = [
+    "torch>=2.2",
+    "demucs>=4.0.1",
+]
+
+[project.scripts]
+grtools = "guitar_real_tools.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "ruff>=0.6",
+    "mypy>=1.11",
+    "gdtoolkit>=4.3",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["guitar_real_tools"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.mypy]
+strict = true
+python_version = "3.11"
+packages = ["guitar_real_tools"]
+
+[[tool.mypy.overrides]]
+module = ["guitarpro.*", "soundfile.*", "demucs.*", "torch.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["ml: needs the 'ml' extra (torch/demucs); skipped when not installed"]
