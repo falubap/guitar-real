@@ -1,0 +1,39 @@
+# --- User content: songs, tabs, stems, generated charts (copyrighted, never commit) ---
+/library/
+*.mp3
+*.flac
+*.pdf
+*.gp
+*.gpx
+*.gp3
+*.gp4
+*.gp5
+# audio is only allowed as original SFX or tiny synthesized test fixtures
+*.wav
+*.ogg
+!/game/assets/sfx/**/*.wav
+!/game/assets/sfx/**/*.ogg
+!/tools/tests/fixtures/**/*.wav
+!/game/tests/fixtures/**/*.ogg
+
+# --- Godot ---
+.godot/
+/game/build/
+*.translation
+export_credentials.cfg
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+*.egg-info/
+/tools/.cache/
+
+# --- Local tooling / OS ---
+/.tools/
+.DS_Store
+Thumbs.db
+*.swp
