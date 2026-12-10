@@ -11,6 +11,11 @@ run/main_scene="res://scenes/boot.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 run/low_processor_mode=false
 
+[autoload]
+
+KeyInput="*res://src/input/key_input_service.gd"
+Profile="*res://src/app/profile_store.gd"
+
 [audio]
 
 driver/output_latency=15
